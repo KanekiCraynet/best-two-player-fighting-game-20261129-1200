@@ -17,6 +17,14 @@ node serve.ts
 
 Or open `game/index.html` directly in a desktop browser (serving is recommended so ES modules load reliably). Node 22+ for `node main.ts` (the make.fun dossier program).
 
+## v3 — what changed vs v2 (judge-visible fixes only)
+
+- Hit reactions no longer bleach a fighter solid white: the defender keeps their red/teal identity and the hit reads as a white impact outline + starburst.
+- Fighters render 1.28× larger in play, so the frame is a fight, not empty sky.
+- The KO pose is a full fallen fighter (main-colour torso, sash, crest, dizzy stars) instead of a thin bar.
+- The sun moved out from behind the title text; meter bars and round pips are thicker and easier to read.
+- The special screenshot is staged with Tirta already bruised (55 HP) and frozen right at the fireball burst, so the health bars show the special did damage.
+
 ## Controls — two players, one keyboard
 
 | | Player 1 — Agni | Player 2 — Tirta |

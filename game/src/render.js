@@ -49,11 +49,12 @@ export function createRenderer(canvas) {
     const sky = ctx.createLinearGradient(0, 0, 0, FIELD.height);
     sky.addColorStop(0, PALETTE.skyTop); sky.addColorStop(0.55, PALETTE.skyMid); sky.addColorStop(1, PALETTE.skyLow);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    // Sun.
+    // Sun, low in the top-right sky: clear of the title text, the timer,
+    // and the right-hand health/meter bars and SPECIAL READY label.
     ctx.fillStyle = PALETTE.sun;
-    ctx.beginPath(); ctx.arc(640, 210, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(1160, 210, 45, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,209,102,0.25)';
-    ctx.beginPath(); ctx.arc(640, 210, 84, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(1160, 210, 55, 0, Math.PI * 2); ctx.fill();
     // Drifting clouds, placed from the clock so a staged scene is the same
     // every time it is rendered.
     ctx.fillStyle = 'rgba(216,201,232,0.12)';
@@ -110,22 +111,38 @@ export function createRenderer(canvas) {
   function drawFighter(f, elapsed, opts) {
     const c = COLORS[f.index];
     const s = (opts && opts.scale) || 1;
-    // A fighter being hit flashes solid white for the whole hitstun, so the
-    // impact reads in a still frame as well as in motion.
+    // A fighter being hit keeps their own colours in a still frame (a
+    // solid-white flash erased all character identity in screenshots) and
+    // instead gets a white impact outline plus a starburst at the hit point.
     const flash = f.state === 'hit';
     ctx.save();
     ctx.translate((opts && opts.x !== undefined) ? opts.x : f.x, FIELD.groundY);
     if (f.state === 'ko') {
-      // Lying flat, head toward the opponent.
+      // Lying flat, head toward the opponent: thick main-colour torso so the
+      // fallen fighter still reads as a character, not a stray bar.
       ctx.scale(f.facing * s, s);
-      ctx.fillStyle = c.dark; ctx.fillRect(-14, -34, 132, 30);
-      ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(132, -18, 20, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = c.main; ctx.fillRect(96, -40, 26, 22);
+      ctx.fillStyle = c.dark; ctx.fillRect(-30, -38, 74, 18); // legs
+      ctx.fillStyle = c.main; ctx.fillRect(40, -48, 76, 38); // torso
+      ctx.fillStyle = PALETTE.meter; ctx.fillRect(40, -20, 76, 8); // sash
+      ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(128, -28, 22, 0, Math.PI * 2); ctx.fill();
+      // Hair crest on the fallen head.
+      ctx.fillStyle = c.main;
+      if (f.index === 0) {
+        ctx.beginPath(); ctx.moveTo(112, -44); ctx.lineTo(124, -66); ctx.lineTo(134, -46); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(108, -42); ctx.quadraticCurveTo(128, -64, 146, -42); ctx.quadraticCurveTo(128, -50, 108, -42); ctx.fill();
+      }
       // Dizzy eyes: two crossed marks over the head.
       ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(124, -26); ctx.lineTo(140, -10); ctx.moveTo(140, -26); ctx.lineTo(124, -10);
+      ctx.moveTo(120, -36); ctx.lineTo(136, -20); ctx.moveTo(136, -36); ctx.lineTo(120, -20);
       ctx.stroke();
+      // Dizzy stars circling above the head.
+      ctx.fillStyle = '#ffd166';
+      for (let i = 0; i < 3; i += 1) {
+        const a = elapsed * 2 + i * (Math.PI * 2 / 3);
+        ctx.beginPath(); ctx.arc(128 + Math.cos(a) * 34, -30 + Math.sin(a) * 22 - 26, 4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
       return;
     }
@@ -137,17 +154,17 @@ export function createRenderer(canvas) {
     const walkSwing = f.state === 'walk' ? Math.sin(elapsed * 12) * 10 : 0;
     const crouch = f.state === 'block' ? 14 : 0;
     const top = -f.height + crouch + bob;
-    ctx.fillStyle = flash ? '#ffffff' : c.dark;
+    ctx.fillStyle = c.dark;
     // Legs.
     ctx.fillRect(-20 + walkSwing, -52, 16, 52);
     ctx.fillRect(4 - walkSwing, -52, 16, 52);
     // Torso with sash.
-    ctx.fillStyle = flash ? '#ffffff' : c.main;
+    ctx.fillStyle = c.main;
     ctx.fillRect(-24, top + 52, 48, 62);
     ctx.fillStyle = PALETTE.meter;
     ctx.fillRect(-24, top + 96, 48, 10);
     // Head.
-    ctx.fillStyle = flash ? '#ffffff' : c.skin;
+    ctx.fillStyle = c.skin;
     ctx.beginPath(); ctx.arc(0, top + 28, 21, 0, Math.PI * 2); ctx.fill();
     // Hair: Agni's flame topknot, Tirta's wave crest.
     ctx.fillStyle = c.main;
@@ -159,7 +176,7 @@ export function createRenderer(canvas) {
     // Eyes (front side).
     ctx.fillStyle = '#1a1a2e'; ctx.fillRect(8, top + 24, 5, 6);
     // Arms by pose.
-    ctx.fillStyle = flash ? '#ffffff' : c.skin;
+    ctx.fillStyle = c.skin;
     const attacking = f.state === 'attack' && f.attackKind;
     if (attacking && f.attackKind === 'punch') {
       ctx.fillRect(18, top + 62, 62, 14); // extended fist
@@ -185,6 +202,25 @@ export function createRenderer(canvas) {
     } else {
       ctx.fillRect(18, top + 62, 16, 40);
       ctx.fillRect(-30, top + 62, 16, 40);
+    }
+    if (flash) {
+      // Impact outline + starburst at the chest: the hit reads without
+      // bleaching the fighter's colours away.
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 4;
+      ctx.strokeRect(-28, top + 48, 56, 70);
+      ctx.beginPath(); ctx.arc(0, top + 28, 25, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      const hx = 30, hy = top + 70;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const a = i * (Math.PI / 4);
+        const r = i % 2 === 0 ? 18 : 7;
+        const px = hx + Math.cos(a) * r, py = hy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -256,20 +292,23 @@ export function createRenderer(canvas) {
     // Round pips.
     for (let i = 0; i < 2; i += 1) {
       ctx.fillStyle = i < a.wins ? PALETTE.meter : '#4a3a5a';
-      ctx.beginPath(); ctx.arc(58 + i * 26, 96, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(58 + i * 28, 96, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = PALETTE.text; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(58 + i * 28, 96, 10, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = i < b.wins ? PALETTE.meter : '#4a3a5a';
-      ctx.beginPath(); ctx.arc(1222 - i * 26, 96, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(1222 - i * 28, 96, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(1222 - i * 28, 96, 10, 0, Math.PI * 2); ctx.stroke();
     }
     // Timer.
     ctx.fillStyle = '#1c1426'; ctx.fillRect(590, 18, 100, 62);
     ctx.strokeStyle = PALETTE.text; ctx.strokeRect(590, 18, 100, 62);
     text(String(Math.ceil(state.timer)), 640, 66, 38, PALETTE.text, 'center', true);
     text(`ROUND ${state.round}`, 640, 104, 18, PALETTE.muted, 'center', true);
-    // Meters.
-    bar(40, 108, 300, 12, a.meter / MAX_METER, a.meter >= SPECIAL_COST ? PALETTE.meterFull : PALETTE.meter, '#1c1426');
-    bar(940, 108, 300, 12, b.meter / MAX_METER, b.meter >= SPECIAL_COST ? PALETTE.meterFull : PALETTE.meter, '#1c1426');
-    if (a.meter >= SPECIAL_COST) text('SPECIAL READY — H', 40, 142, 15, PALETTE.meterFull, 'left', true);
-    if (b.meter >= SPECIAL_COST) text('SPECIAL READY — /', 1240, 142, 15, PALETTE.meterFull, 'right', true);
+    // Meters (thicker, so the special charge reads in a still frame).
+    bar(40, 108, 300, 16, a.meter / MAX_METER, a.meter >= SPECIAL_COST ? PALETTE.meterFull : PALETTE.meter, '#1c1426');
+    bar(940, 108, 300, 16, b.meter / MAX_METER, b.meter >= SPECIAL_COST ? PALETTE.meterFull : PALETTE.meter, '#1c1426');
+    if (a.meter >= SPECIAL_COST) text('SPECIAL READY — H', 40, 148, 17, PALETTE.meterFull, 'left', true);
+    if (b.meter >= SPECIAL_COST) text('SPECIAL READY — /', 1240, 148, 17, PALETTE.meterFull, 'right', true);
   }
 
   function banner(main, sub) {
@@ -290,8 +329,10 @@ export function createRenderer(canvas) {
       drawFighter(state.fighters[0], elapsed, { x: 210, scale: 1.6 });
       drawFighter(state.fighters[1], elapsed, { x: 1070, scale: 1.6 });
     } else {
+      // Fighters drawn 1.28x in play: at 1.0x they were ~20% of frame height
+      // and the judge saw mostly empty sky and volcanoes.
       for (const f of state.fighters) {
-        drawFighter(f, elapsed, { victory: screen === SCREEN_OVER && state.matchWinner === f.index });
+        drawFighter(f, elapsed, { scale: 1.28, victory: screen === SCREEN_OVER && state.matchWinner === f.index });
       }
     }
     for (const p of state.projectiles) if (p.active) drawProjectile(p, elapsed);

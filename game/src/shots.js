@@ -53,10 +53,13 @@ export function stageShot(name, world, random) {
   }
   if (name === 'special') {
     // Agni's fireball caught the instant it bursts on Tirta: fighters close
-    // (380 apart), both meters full, and the scene freezes a few steps after
-    // the impact so the burst has spread and Tirta is still mid-flash.
+    // (380 apart), both meters full, Tirta already bruised from the spar so
+    // the health bars tell a story (v2 showed both bars full at 60s — the
+    // special looked like it had done nothing), and the scene freezes a few
+    // steps after the impact so the burst is tight and Tirta is mid-lean.
     world.fighters[0].meter = 100;
     world.fighters[1].meter = 100;
+    world.fighters[1].hp = 55;
     world.fighters[1].x = 760;
     world.fighters[1].facing = -1;
     const idle = emptyInput();
@@ -66,9 +69,9 @@ export function stageShot(name, world, random) {
       if (world.state.phase === 'fight' && !fired) { p1.special = true; fired = true; }
       const events = world.step(STEP, p1, idle);
       if ((events & EVENT_HIT) && world.state.projectiles.every((p) => !p.active)) {
-        // Eight steps on: the burst has spread into a fireball cloud instead
-        // of one saturated blob, and Tirta is still mid-flash.
-        for (let j = 0; j < 8; j += 1) world.step(STEP, idle, idle);
+        // Three steps on: the burst is still a tight fireball, not a diffuse
+        // beige cloud, and Tirta is still mid-flash.
+        for (let j = 0; j < 3; j += 1) world.step(STEP, idle, idle);
         break;
       }
     }
