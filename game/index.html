@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volcano Duel — Agni vs Tirta | Two-Player Fighting Game</title>
+<meta name="description" content="Volcano Duel: a two-player fighting game on one keyboard. Agni the Ember Smith vs Tirta the Tide Dancer. Best of 3 rounds, 60 seconds each, on a volcano stage.">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <canvas id="game" aria-label="Volcano Duel: two-player fighting game. Agni versus Tirta on a volcano stage."></canvas>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section class="controls" aria-label="How to play">
+    <h1>Volcano Duel — Agni vs Tirta</h1>
+    <p>Two fighters, one volcano, one keyboard. Best of 3 rounds, 60 seconds a round.
+    Land hits to build meter; at 50 meter unleash your special. Block to take only chip damage.
+    First to 2 rounds wins the match.</p>
+    <div class="grid">
+      <div>
+        <h2>Player 1 — Agni, the Ember Smith <span class="swatch p1"></span></h2>
+        <table>
+          <tr><td>A / D</td><td>Move left / right</td></tr>
+          <tr><td>W</td><td>Jump</td></tr>
+          <tr><td>S</td><td>Block</td></tr>
+          <tr><td>F</td><td>Punch — fast, 6 damage</td></tr>
+          <tr><td>G</td><td>Kick — slower, 11 damage, big knockback</td></tr>
+          <tr><td>H</td><td>Fireball special — 12 damage, costs 50 meter</td></tr>
+        </table>
+      </div>
+      <div>
+        <h2>Player 2 — Tirta, the Tide Dancer <span class="swatch p2"></span></h2>
+        <table>
+          <tr><td>← / →</td><td>Move left / right</td></tr>
+          <tr><td>↑</td><td>Jump</td></tr>
+          <tr><td>↓</td><td>Block</td></tr>
+          <tr><td>,</td><td>Punch — fast, 6 damage (or K)</td></tr>
+          <tr><td>.</td><td>Kick — slower, 11 damage, big knockback (or L)</td></tr>
+          <tr><td>/</td><td>Water-blast special — 12 damage, costs 50 meter (or ;)</td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="keys"><strong>Enter / Space</strong> start &nbsp;·&nbsp; <strong>P</strong> pause &nbsp;·&nbsp; <strong>R</strong> rematch &nbsp;·&nbsp; <strong>M</strong> mute &nbsp;·&nbsp; Click the arena to start too. No network, no account — just two players and one keyboard.</p>
+  </section>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
