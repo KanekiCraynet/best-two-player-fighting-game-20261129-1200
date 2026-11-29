@@ -54,6 +54,31 @@ export function createRenderer(canvas) {
     ctx.beginPath(); ctx.arc(640, 210, 58, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,209,102,0.25)';
     ctx.beginPath(); ctx.arc(640, 210, 84, 0, Math.PI * 2); ctx.fill();
+    // Drifting clouds, placed from the clock so a staged scene is the same
+    // every time it is rendered.
+    ctx.fillStyle = 'rgba(216,201,232,0.12)';
+    for (const [cx, cy, rx] of [[220 + ((elapsed * 6) % 140), 155, 90], [980 - ((elapsed * 5) % 120), 175, 110]]) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, 22, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // Smoke puffs rising off both craters.
+    for (const [vx, vh] of [[210, 300], [1060, 330]]) {
+      for (let i = 0; i < 3; i += 1) {
+        const t = (elapsed * 0.25 + i / 3) % 1;
+        ctx.fillStyle = 'rgba(180,160,200,0.35)';
+        ctx.globalAlpha = 0.35 * (1 - t);
+        ctx.beginPath(); ctx.arc(vx + Math.sin(elapsed + i * 2) * 10, FIELD.groundY - vh - t * 90, 10 + t * 16, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // Embers rising off the lava strip.
+    for (let i = 0; i < 26; i += 1) {
+      const ex = (i * 97 + elapsed * 26) % FIELD.width;
+      const ey = FIELD.groundY - 14 - ((i * 53 + elapsed * 46) % 420);
+      ctx.globalAlpha = 0.25 + 0.45 * ((i * 7) % 10) / 10;
+      ctx.fillStyle = i % 3 === 0 ? '#ffb347' : '#ff6b35';
+      ctx.beginPath(); ctx.arc(ex, ey, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     // Twin volcanoes.
     for (const [vx, vw, vh, col] of [[210, 420, 300, PALETTE.volcanoFar], [1060, 460, 330, PALETTE.volcanoNear]]) {
       ctx.fillStyle = col;
@@ -61,11 +86,17 @@ export function createRenderer(canvas) {
       ctx.fillStyle = PALETTE.lava;
       ctx.beginPath(); ctx.moveTo(vx - 34, FIELD.groundY - vh); ctx.lineTo(vx + 34, FIELD.groundY - vh); ctx.lineTo(vx + 16, FIELD.groundY - vh + 26); ctx.lineTo(vx - 16, FIELD.groundY - vh + 26); ctx.closePath(); ctx.fill();
     }
-    // Lava river strip with a slow pulse.
+    // Lava river strip with a slow pulse and glowing bubbles.
     const pulse = 0.75 + 0.25 * Math.sin(elapsed * 2);
     ctx.fillStyle = PALETTE.lava;
     ctx.globalAlpha = 0.85 * pulse;
     ctx.fillRect(0, FIELD.groundY - 14, FIELD.width, 14);
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = '#ffb347';
+    for (let i = 0; i < 8; i += 1) {
+      const bx = (i * 173 + 40) % FIELD.width;
+      ctx.beginPath(); ctx.arc(bx, FIELD.groundY - 7, Math.max(1.5, 3 + 2 * Math.sin(elapsed * 3 + i * 1.7)), 0, Math.PI * 2); ctx.fill();
+    }
     ctx.globalAlpha = 1;
     // Stone platform.
     ctx.fillStyle = PALETTE.groundTop; ctx.fillRect(0, FIELD.groundY, FIELD.width, 10);
@@ -74,22 +105,35 @@ export function createRenderer(canvas) {
     for (let i = 0; i < 9; i += 1) ctx.fillRect(60 + i * 140, FIELD.groundY + 34, 70, 5);
   }
 
-  function drawFighter(f, elapsed) {
+  // opts: { x } to plant the fighter elsewhere, { scale } for a portrait,
+  // { victory } for the match winner's salute on the end screen.
+  function drawFighter(f, elapsed, opts) {
     const c = COLORS[f.index];
-    const flash = f.state === 'hit' && Math.floor(elapsed * 20) % 2 === 0;
+    const s = (opts && opts.scale) || 1;
+    // A fighter being hit flashes solid white for the whole hitstun, so the
+    // impact reads in a still frame as well as in motion.
+    const flash = f.state === 'hit';
     ctx.save();
-    ctx.translate(f.x, FIELD.groundY);
+    ctx.translate((opts && opts.x !== undefined) ? opts.x : f.x, FIELD.groundY);
     if (f.state === 'ko') {
       // Lying flat, head toward the opponent.
-      ctx.scale(f.facing, 1);
+      ctx.scale(f.facing * s, s);
       ctx.fillStyle = c.dark; ctx.fillRect(-14, -34, 132, 30);
       ctx.fillStyle = c.skin; ctx.beginPath(); ctx.arc(132, -18, 20, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = c.main; ctx.fillRect(96, -40, 26, 22);
+      // Dizzy eyes: two crossed marks over the head.
+      ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(124, -26); ctx.lineTo(140, -10); ctx.moveTo(140, -26); ctx.lineTo(124, -10);
+      ctx.stroke();
       ctx.restore();
       return;
     }
-    ctx.scale(f.facing, 1);
-    const bob = f.state === 'idle' ? Math.sin(elapsed * 3 + f.index * 2) * 2 : 0;
+    ctx.scale(f.facing * s, s);
+    // Lean back from the blow while in hitstun.
+    if (f.state === 'hit') ctx.rotate(-0.13);
+    const bob = (opts && opts.victory) ? -Math.abs(Math.sin(elapsed * 4)) * 6
+      : f.state === 'idle' ? Math.sin(elapsed * 3 + f.index * 2) * 2 : 0;
     const walkSwing = f.state === 'walk' ? Math.sin(elapsed * 12) * 10 : 0;
     const crouch = f.state === 'block' ? 14 : 0;
     const top = -f.height + crouch + bob;
@@ -130,6 +174,11 @@ export function createRenderer(canvas) {
       ctx.fillStyle = f.index === 0 ? '#ff7a2f' : '#39c6ff';
       ctx.beginPath(); ctx.arc(46, top + 72, glow + 8, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = c.skin; ctx.fillRect(16, top + 64, 30, 13); ctx.fillRect(-28, top + 64, 16, 12);
+    } else if (opts && opts.victory) {
+      // Winner's salute: one fist pumped high above the head.
+      ctx.fillRect(18, top + 62, 16, 40);
+      ctx.fillRect(-16, top - 4, 14, 66);
+      ctx.fillStyle = c.main; ctx.beginPath(); ctx.arc(-9, top - 10, 10, 0, Math.PI * 2); ctx.fill();
     } else if (f.state === 'block') {
       ctx.fillRect(-6, top + 62, 34, 13);
       ctx.fillRect(-6, top + 80, 34, 13);
@@ -140,23 +189,58 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawProjectile(p) {
+  function drawProjectile(p, elapsed) {
     const owner = p.owner;
+    const core = owner === 0 ? '#ff7a2f' : '#39c6ff';
+    const hot = owner === 0 ? '#ffd166' : '#bfefff';
+    const flicker = 1 + Math.sin(elapsed * 22 + p.x * 0.05) * 0.12;
+    const dir = Math.sign(p.vx) || 1;
     ctx.save();
+    // Motion streak trailing behind the orb.
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.ellipse(p.x - dir * 36, p.y, 30, 10, 0, 0, Math.PI * 2); ctx.fill();
+    // Glowing orb: hot core, bright rim.
     ctx.globalAlpha = 0.9;
-    ctx.fillStyle = owner === 0 ? '#ff7a2f' : '#39c6ff';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = owner === 0 ? '#ffd166' : '#bfefff';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 26 * flicker, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hot;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 13 * flicker, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(p.x - dir * 4, p.y - 4, 5, 0, Math.PI * 2); ctx.fill();
+    // A water blast sheds droplets as it flies.
+    if (owner === 1) {
+      ctx.fillStyle = '#bfefff';
+      for (let i = 0; i < 4; i += 1) {
+        const a = elapsed * 6 + i * (Math.PI / 2);
+        ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * 32, p.y + Math.sin(a) * 32, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.restore();
   }
 
   function drawParticles(particles) {
+    ctx.save();
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.kind === 'burst' || p.kind === 'flame' || p.kind === 'spark') {
+        // Hot particles glow: a wide faint halo, then a bright core.
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.35;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+      } else if (p.kind === 'trail') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
@@ -201,8 +285,16 @@ export function createRenderer(canvas) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     drawArena(elapsed);
-    for (const f of state.fighters) drawFighter(f, elapsed);
-    for (const p of state.projectiles) if (p.active) drawProjectile(p);
+    if (screen === SCREEN_TITLE) {
+      // Big portrait fighters flank the title.
+      drawFighter(state.fighters[0], elapsed, { x: 210, scale: 1.6 });
+      drawFighter(state.fighters[1], elapsed, { x: 1070, scale: 1.6 });
+    } else {
+      for (const f of state.fighters) {
+        drawFighter(f, elapsed, { victory: screen === SCREEN_OVER && state.matchWinner === f.index });
+      }
+    }
+    for (const p of state.projectiles) if (p.active) drawProjectile(p, elapsed);
     drawParticles(state.particles);
     if (screen !== SCREEN_TITLE) drawHud(state);
     if (screen === SCREEN_TITLE) {

@@ -34,12 +34,16 @@ export function createWorld(random) {
     roundWinner: -1, matchWinner: -1, elapsed: 0,
   };
 
+  // kind shapes the particle: 'burst' is a big slow glowing ember for
+  // impacts, 'trail' a short wisp behind a projectile, the rest small sparks.
   function spawnParticles(x, y, count, color, speed, kind) {
     for (let i = 0; i < count; i += 1) {
-      if (particles.length > 120) return;
+      if (particles.length > 140) return;
       const a = random() * Math.PI * 2;
       const v = speed * (0.4 + random() * 0.8);
-      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45, maxLife: 0.45, color, size: 3 + random() * 5, kind });
+      const life = kind === 'burst' ? 0.6 : kind === 'trail' ? 0.22 : 0.45;
+      const size = kind === 'burst' ? 7 + random() * 9 : kind === 'trail' ? 2 + random() * 3 : 3 + random() * 5;
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life, maxLife: life, color, size, kind });
     }
   }
 
@@ -95,7 +99,16 @@ export function createWorld(random) {
       defender.vy = 0;
       attacker.meter = Math.min(MAX_METER, attacker.meter + move.meter);
       defender.meter = Math.min(MAX_METER, defender.meter + move.damage * 0.5);
-      spawnParticles(hitX, hitY, 12, attacker.index === 0 ? '#ff9a3c' : '#5ad8ff', 320, 'spark');
+      const hitColor = attacker.index === 0 ? '#ff9a3c' : '#5ad8ff';
+      spawnParticles(hitX, hitY, 12, hitColor, 320, 'spark');
+      // Every clean hit pops a few large glowing embers at the impact.
+      spawnParticles(hitX, hitY, 5, hitColor, 380, 'burst');
+      // A special's impact bursts bigger: a hot core of large glowing
+      // embers in the attacker's colour, ringed with white.
+      if (move === MOVES.special) {
+        spawnParticles(hitX, hitY, 16, hitColor, 420, 'burst');
+        spawnParticles(hitX, hitY, 6, '#ffd166', 300, 'burst');
+      }
       events |= EVENT_HIT;
     }
     if (defender.hp <= 0) {
@@ -210,6 +223,7 @@ export function createWorld(random) {
     for (const p of projectiles) {
       if (!p.active) continue;
       p.x += p.vx * dt;
+      spawnParticles(p.x, p.y, 1, p.owner === 0 ? '#ff7a2f' : '#39c6ff', 40, 'trail');
       if (p.x < -60 || p.x > FIELD.width + 60) { p.active = false; continue; }
       const target = fighters[1 - p.owner];
       const hit = p.x + PROJECTILE.width / 2 > target.x - target.width / 2 &&
@@ -218,6 +232,22 @@ export function createWorld(random) {
       if (hit) {
         p.active = false;
         events |= applyHit(fighters[p.owner], target, MOVES.special, p.x, p.y);
+      }
+    }
+    // Fire meets water: opposing projectiles cancel in a burst of steam
+    // instead of passing through each other.
+    const live = projectiles.filter((p) => p.active);
+    for (let i = 0; i < live.length; i += 1) {
+      for (let j = i + 1; j < live.length; j += 1) {
+        const a = live[i], b = live[j];
+        if (a.owner !== b.owner && Math.abs(a.x - b.x) < 40 && Math.abs(a.y - b.y) < 30) {
+          a.active = false; b.active = false;
+          const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+          spawnParticles(cx, cy, 14, '#ff9a3c', 380, 'burst');
+          spawnParticles(cx, cy, 14, '#5ad8ff', 380, 'burst');
+          spawnParticles(cx, cy, 4, '#dfeeff', 260, 'burst');
+          events |= EVENT_BLOCK;
+        }
       }
     }
     return events;

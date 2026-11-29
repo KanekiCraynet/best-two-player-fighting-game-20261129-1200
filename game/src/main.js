@@ -41,6 +41,7 @@ function runGame() {
   const input = createInput();
   let screen = SCREEN_TITLE;
   let accumulator = 0;
+  let hitstop = 0;
   let last = performance.now();
 
   function announce(message) { status.textContent = message; }
@@ -71,21 +72,30 @@ function runGame() {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
+    const dt = Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
     handleActions();
     if (screen === SCREEN_PLAY) {
-      while (accumulator >= STEP) {
-        const { p1, p2 } = input.takeInputs();
-        const events = world.step(STEP, p1, p2);
-        accumulator -= STEP;
-        if (events & EVENT_HIT) audio.hit();
-        if (events & EVENT_BLOCK) audio.block();
-        if (events & EVENT_SPECIAL) audio.special();
-        if (events & EVENT_KO) { audio.ko(); announce('K.O.!'); }
-        if (events & EVENT_MATCH) { screen = SCREEN_OVER; audio.win(); announce('Match over.'); }
-        if (world.state.phase === 'matchEnd' && screen !== SCREEN_OVER) { screen = SCREEN_OVER; audio.win(); }
-        if (screen !== SCREEN_PLAY) break;
+      if (hitstop > 0) {
+        // Hitstop: the world freezes for a beat after a clean hit so the
+        // impact reads; the clock, not the fight, waits.
+        hitstop -= dt;
+      } else {
+        accumulator += dt;
+        while (accumulator >= STEP) {
+          const { p1, p2 } = input.takeInputs();
+          const events = world.step(STEP, p1, p2);
+          accumulator -= STEP;
+          if (events & EVENT_HIT) audio.hit();
+          if (events & EVENT_BLOCK) audio.block();
+          if (events & EVENT_SPECIAL) audio.special();
+          if (events & EVENT_KO) { audio.ko(); announce('K.O.!'); }
+          if (events & EVENT_MATCH) { screen = SCREEN_OVER; audio.win(); announce('Match over.'); }
+          if (world.state.phase === 'matchEnd' && screen !== SCREEN_OVER) { screen = SCREEN_OVER; audio.win(); }
+          if (events & EVENT_KO) hitstop = 0.12;
+          else if (events & EVENT_HIT) hitstop = 0.06;
+          if (screen !== SCREEN_PLAY || hitstop > 0) break;
+        }
       }
     } else {
       accumulator = 0;

@@ -4,7 +4,7 @@
 // block now and then, jump rarely), so the frame is what a short real fight
 // looks like and the same seed always gives the same frame.
 import { FIELD, STEP } from './config.js';
-import { EVENT_KO } from './world.js';
+import { EVENT_HIT, EVENT_KO } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 function emptyInput() {
@@ -52,21 +52,24 @@ export function stageShot(name, world, random) {
     return { screen: SCREEN_TITLE };
   }
   if (name === 'special') {
-    // Stage a fireball in flight: fighters far apart (520 units), Agni fires
-    // his special once the round starts, and the scene freezes a few steps
-    // after the projectile spawns — long before it crosses the stage.
+    // Agni's fireball caught the instant it bursts on Tirta: fighters close
+    // (380 apart), both meters full, and the scene freezes a few steps after
+    // the impact so the burst has spread and Tirta is still mid-flash.
     world.fighters[0].meter = 100;
     world.fighters[1].meter = 100;
+    world.fighters[1].x = 760;
+    world.fighters[1].facing = -1;
     const idle = emptyInput();
     let fired = false;
-    let afterSpawn = -1;
     for (let i = 0; i < 600; i += 1) {
       const p1 = emptyInput();
       if (world.state.phase === 'fight' && !fired) { p1.special = true; fired = true; }
-      world.step(STEP, p1, idle);
-      if (world.state.projectiles.some((p) => p.active)) {
-        afterSpawn = afterSpawn < 0 ? 0 : afterSpawn + 1;
-        if (afterSpawn >= 4) break;
+      const events = world.step(STEP, p1, idle);
+      if ((events & EVENT_HIT) && world.state.projectiles.every((p) => !p.active)) {
+        // Eight steps on: the burst has spread into a fireball cloud instead
+        // of one saturated blob, and Tirta is still mid-flash.
+        for (let j = 0; j < 8; j += 1) world.step(STEP, idle, idle);
+        break;
       }
     }
     return { screen: SCREEN_PLAY };
@@ -79,9 +82,40 @@ export function stageShot(name, world, random) {
       world.fighters[1].hp = 1;
       simulate(world, 30, 1.0, 0.55, random);
     }
-    return { screen: world.state.phase === 'matchEnd' ? SCREEN_OVER : SCREEN_PLAY };
+    if (world.state.phase === 'matchEnd') {
+      // Victory tableau: the winner saluting clear of the loser, who lies
+      // down on the far side, gold embers bursting over the champion.
+      const w = world.state.matchWinner;
+      const winner = world.fighters[w];
+      const loser = world.fighters[1 - w];
+      winner.x = 500; winner.facing = 1; winner.state = 'idle';
+      loser.x = 880; loser.state = 'ko'; loser.vx = 0;
+      world.state.particles.length = 0;
+      for (let i = 0; i < 14; i += 1) {
+        const a = random() * Math.PI * 2;
+        const v = 60 + random() * 260;
+        world.state.particles.push({
+          x: winner.x + (random() - 0.5) * 260, y: winner.y + 110 - random() * 70,
+          vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120,
+          life: 0.9, maxLife: 0.9, color: i % 2 === 0 ? '#ffd166' : '#ff9a3c',
+          size: 2 + random() * 4, kind: 'burst',
+        });
+      }
+      return { screen: SCREEN_OVER };
+    }
+    return { screen: SCREEN_PLAY };
   }
-  // play: a mid-fight frame after ~8 seconds of even sparring.
+  // play: spar first so the health bars show a real fight, then freeze on
+  // the next clean hit — fist still out, defender flashing, sparks mid-burst.
   simulate(world, 8, 0.9, 0.9, random);
+  for (let i = 0; i < 1800 && world.state.phase !== 'matchEnd'; i += 1) {
+    const events = world.step(STEP, autopilot(world, 0, 0.9, random), autopilot(world, 1, 0.9, random));
+    if ((events & EVENT_HIT) && !(events & EVENT_KO)) {
+      for (let j = 0; j < 3; j += 1) world.step(STEP, emptyInput(), emptyInput());
+      break;
+    }
+    // A round ended before a clean mid-fight hit: let the next round start
+    // and keep hunting.
+  }
   return { screen: SCREEN_PLAY };
 }
